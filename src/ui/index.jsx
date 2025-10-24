@@ -1,52 +1,75 @@
-import React, { StrictMode, useMemo, useState } from "react";
+import React, {
+    StrictMode,
+    useCallback,
+    useMemo,
+    useState,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { getStudioProApi } from "@mendix/extensions-api";
+
+const generateMatchId = () => {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID();
+    }
+    const timePart = Date.now().toString(36);
+    const randomPart = Math.random().toString(36).substring(2, 10);
+    return `${timePart}-${randomPart}`;
+};
+
+const COMPONENT_API_KEYS = [
+    "microflows",
+    "nanoflows",
+    "pages",
+    "domainModels",
+    "microflowRules",
+    "microflowActions",
+    "enumerations",
+    "documents",
+    "layouts",
+    "snippets",
+    "tasks",
+    "workflows",
+    "scheduledEvents",
+];
 
 const styles = {
     page: {
         minHeight: "100vh",
+        margin: 0,
         padding: "2rem",
         boxSizing: "border-box",
-        margin: 0,
+        fontFamily: "Segoe UI, sans-serif",
         backgroundColor: "#1b1d23",
         color: "#f4f6fb",
-        fontFamily: "Segoe UI, sans-serif",
+        display: "flex",
+        justifyContent: "center",
     },
-
     panel: {
-        maxWidth: "900px",
-        margin: "0 auto",
+        width: "100%",
+        maxWidth: "960px",
         backgroundColor: "#262a33",
         borderRadius: "12px",
-        padding: "2.25rem",
+        padding: "2.5rem",
         boxShadow: "0 18px 40px rgba(0, 0, 0, 0.35)",
     },
-
-    helper: {
-        color: "#c2c7d4",
-        marginTop: "0.5rem",
-        lineHeight: 1.5,
-    },
-
     formRow: {
-        display: "flex",
-        flexWrap: "wrap",
-        gap: "0.75rem",
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+        gap: "1rem",
         marginTop: "1.5rem",
+        alignItems: "end",
     },
-
     input: {
-        flex: "1 1 280px",
-        minWidth: "240px",
-        padding: "0.65rem 0.75rem",
+        width: "100%",
+        padding: "0.7rem 0.85rem",
         borderRadius: "10px",
         border: "1px solid #404654",
         backgroundColor: "#1f232d",
         color: "#f4f6fb",
+        fontSize: "0.95rem",
     },
-
     button: {
-        padding: "0.65rem 1.35rem",
+        padding: "0.7rem 1.35rem",
         borderRadius: "10px",
         border: "none",
         cursor: "pointer",
@@ -55,84 +78,61 @@ const styles = {
         fontWeight: 600,
         letterSpacing: "0.3px",
     },
-
-    resultsSection: {
-        marginTop: "2rem",
-        backgroundColor: "#1f232d",
+    buttonDisabled: {
+        opacity: 0.6,
+        cursor: "not-allowed",
+    },
+    errorBox: {
+        marginTop: "1.5rem",
+        padding: "0.9rem 1rem",
         borderRadius: "10px",
-        padding: "1.35rem",
-        border: "1px solid #2f3544",
+        backgroundColor: "#3f1f24",
+        border: "1px solid #a8324a",
+        color: "#fbb6c1",
     },
-
-    resultItem: {
-        padding: "0.9rem 0",
-        borderBottom: "1px solid rgba(255,255,255,0.05)",
-    },
-
-    resultTitle: {
-        fontWeight: 600,
-        fontSize: "1.05rem",
-    },
-
-    subTitle: {
-        color: "#b9bfd1",
-        marginTop: "0.25rem",
-        fontSize: "0.9rem",
-    },
-
-    badge: {
-        display: "inline-block",
-        fontSize: "0.75rem",
-        padding: "0.15rem 0.55rem",
-        borderRadius: "999px",
-        backgroundColor: "#353b4b",
-        color: "#b9bfd1",
-        marginLeft: "0.75rem",
-    },
-
-    metaList: {
-        color: "#949bb0",
-        fontSize: "0.85rem",
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-        gap: "0.35rem",
-        marginTop: "0.75rem",
-    },
-
-    metaItem: {
-        padding: "0.4rem 0.6rem",
-        borderRadius: "6px",
-        backgroundColor: "rgba(255,255,255,0.04)",
-        border: "1px solid rgba(255,255,255,0.06)",
-    },
-
-    matchList: {
-        marginTop: "0.9rem",
+    results: {
+        marginTop: "2rem",
+        padding: 0,
+        listStyle: "none",
         display: "flex",
         flexDirection: "column",
-        gap: "0.6rem",
+        gap: "1rem",
     },
-
-    matchItem: {
-        padding: "0.65rem 0.75rem",
-        borderRadius: "8px",
-        backgroundColor: "rgba(79, 70, 229, 0.12)",
-        border: "1px solid rgba(79, 70, 229, 0.35)",
-        color: "#d9dcf7",
-        fontSize: "0.85rem",
-        lineHeight: 1.5,
-    },
-
-    matchHeader: {
+    resultItem: {
+        padding: "1rem 1.25rem",
+        borderRadius: "10px",
+        backgroundColor: "#1f232d",
+        border: "1px solid #2f3544",
         display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: "0.75rem",
-        marginBottom: "0.45rem",
+        flexDirection: "column",
+        gap: "0.5rem",
     },
-
-    matchButton: {
-        padding: "0.35rem 0.9rem",
+    statusBadge: {
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        minWidth: "90px",
+        padding: "0.25rem 0.65rem",
+        borderRadius: "999px",
+        fontSize: "0.8rem",
+        fontWeight: 600,
+        textTransform: "capitalize",
+    },
+    valueBox: {
+        backgroundColor: "rgba(255, 255, 255, 0.05)",
+        borderRadius: "6px",
+        padding: "0.5rem 0.75rem",
+        fontFamily: "Consolas, 'Courier New', monospace",
+        fontSize: "0.85rem",
+    },
+    matchFooter: {
+        display: "flex",
+        gap: "0.75rem",
+        alignItems: "center",
+        flexWrap: "wrap",
+    },
+    replaceButton: {
+        padding: "0.4rem 1rem",
         borderRadius: "6px",
         border: "none",
         cursor: "pointer",
@@ -142,1274 +142,794 @@ const styles = {
         fontSize: "0.8rem",
         letterSpacing: "0.2px",
     },
-
-    matchButtonSuccess: {
-        backgroundColor: "#16a34a",
-        border: "none",
-        color: "#ffffff",
+    replaceButtonDisabled: {
+        opacity: 0.6,
+        cursor: "not-allowed",
     },
-
-    resultHeader: {
-        display: "flex",
-        alignItems: "flex-start",
-        justifyContent: "space-between",
-        gap: "1rem",
-        flexWrap: "wrap",
-    },
-
-    openDocumentButton: {
-        padding: "0.45rem 1rem",
-        borderRadius: "8px",
-        border: "1px solid rgba(148,155,176,0.3)",
-        backgroundColor: "transparent",
-        color: "#d0d4e4",
-        fontWeight: 600,
-        fontSize: "0.8rem",
-        cursor: "pointer",
-    },
-
-    replaceStatus: {
-        marginTop: "0.45rem",
-        fontSize: "0.8rem",
-        lineHeight: 1.4,
-    },
-
-    replaceStatusSuccess: {
-        color: "#5eead4",
-    },
-
-    replaceStatusError: {
+    errorText: {
         color: "#fca5a5",
-    },
-
-    errorBox: {
-        marginTop: "1rem",
-        padding: "0.8rem 1rem",
-        borderRadius: "8px",
-        backgroundColor: "#3f1f24",
-        color: "#fbb6c1",
-        border: "1px solid #a8324a",
+        fontSize: "0.85rem",
     },
 };
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const isNonEmptyString = (value) =>
-    typeof value === "string" && value.trim().length > 0;
+const formatPropertyPath = (path) =>
+    path
+        .map((segment) =>
+            typeof segment === "number" ? `[${segment}]` : String(segment)
+        )
+        .join(" > ");
 
-const formatActionKindLabel = (typeName) => {
-    if (!isNonEmptyString(typeName)) {
-        return "Element";
-    }
-
-    const withoutNamespace = typeName.includes("$")
-        ? typeName.substring(typeName.indexOf("$") + 1)
-        : typeName;
-    const withSpacing = withoutNamespace.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
-    const withoutSuffix = withSpacing
-        .replace(/\b(Action|Element)$/i, "")
-        .trim();
-    return withoutSuffix || withSpacing || "Element";
-};
-
-const formatPropertyLabel = (propertyName) => {
-    if (!isNonEmptyString(propertyName)) {
-        return "Name";
-    }
-    return propertyName
-        .replace(/^\$+/, "")
-        .replace(/([a-z])([A-Z])/g, "$1 $2")
-        .replace(/[_-]+/g, " ")
-        .replace(/\bId\b/gi, "ID")
-        .trim();
-};
-
-const isNameLikeProperty = (propertyName) => {
-    if (!isNonEmptyString(propertyName)) {
-        return false;
-    }
-    if (propertyName.startsWith("$")) {
-        return false;
-    }
-
-    const lower = propertyName.toLowerCase();
-    const nameLikeTerms = [
-        "name",
-        "caption",
-        "title",
-        "label",
-        "text",
-        "display",
-    ];
-    return nameLikeTerms.some((term) => lower.includes(term));
-};
-
-const classifyMatch = (elementType, propertyName, actionLabel) => {
-    const propertyLabel = formatPropertyLabel(propertyName);
-    const baseLabel = actionLabel || formatActionKindLabel(elementType);
-    if (
-        elementType === "Microflows$CreateVariableAction" &&
-        propertyName === "variableName"
-    ) {
-        return {
-            kind: "create-variable",
-            label: "element",
-            variableType: "Variable",
-        };
-    }
-    if (
-        elementType === "Microflows$MicroflowParameter" &&
-        propertyName === "name"
-    ) {
-        return {
-            kind: "parameter",
-            label: "Parameter",
-            variableType: "Parameter",
-        };
-    }
-    if (propertyName === "outputVariableName") {
-        return {
-            kind: "action-output",
-            label: `${baseLabel} result`.trim(),
-            variableType: "Output variable",
-        };
-    }
-    if (propertyName === "mappingArgumentVariableName") {
-        return {
-            kind: "action-property",
-            label: `${baseLabel} mapping variable`.trim(),
-            variableType: "Mapping variable",
-        };
-    }
-    return {
-        kind: "property",
-        label: `${baseLabel} ${propertyLabel}`.trim(),
-        variableType: propertyLabel,
-    };
-};
-
-const deriveNodeLabel = (node, fallback, propertyName) => {
-    if (node && typeof node === "object") {
-        const candidateKeys = ["caption", "label", "title", "name"];
-        for (const key of candidateKeys) {
-            if (typeof node[key] === "string") {
-                const trimmed = node[key].trim();
-                if (trimmed) {
-                    return trimmed;
-                }
-            }
-        }
-        if (typeof node.$Type === "string" && node.$Type) {
-            const typeLabel = formatActionKindLabel(node.$Type);
-            if (typeLabel) {
-                return typeLabel;
-            }
-        }
-    }
-    if (isNonEmptyString(fallback)) {
-        return fallback;
-    }
-    if (propertyName) {
-        return formatPropertyLabel(propertyName);
-    }
-    return "";
-};
-
-const appendToPath = (path, ...segments) => {
-    const next = Array.isArray(path) ? [...path] : [];
-    for (const segment of segments) {
-        if (!isNonEmptyString(segment)) {
-            continue;
-        }
-        if (next[next.length - 1] === segment) {
-            continue;
-        }
-        next.push(segment);
-    }
-    return next;
-};
-
-const collectMatchesFromUnit = ({
-    unit,
-    searchTermLower,
-    unitInfo,
-    componentLabel,
-    modelKey,
-}) => {
-    if (!unit || typeof unit !== "object") {
-        return [];
-    }
-
+const findInObjectRecursive = (root, searchTermLower, unitId) => {
     const matches = [];
-    const unitIdValue =
-        (typeof unit.$ID === "string" && unit.$ID) ||
-        (unitInfo && typeof unitInfo.$ID === "string" ? unitInfo.$ID : "");
-    const defaultModelKey =
-        typeof modelKey === "string" && modelKey ? modelKey : undefined;
-    const unitLabel = deriveNodeLabel(unit, unitInfo?.name ?? "", "");
-    const initialPathSegments = [];
-    if (isNonEmptyString(componentLabel)) {
-        initialPathSegments.push(componentLabel);
-    }
-    if (isNonEmptyString(unitInfo?.moduleName)) {
-        initialPathSegments.push(unitInfo.moduleName);
-    }
-    if (isNonEmptyString(unitLabel)) {
-        initialPathSegments.push(unitLabel);
-    }
+    const visited = new WeakSet();
 
-    const initialPath = initialPathSegments.length
-        ? initialPathSegments
-        : [componentLabel || "Document"];
-    const stack = [
-        {
-            node: unit,
-            elementId:
-                typeof unit.$ID === "string" ? unit.$ID : unitInfo?.$ID ?? "",
-            elementType: unit.$Type ?? unitInfo?.$Type ?? "",
-            displayLabel: unitLabel || componentLabel || "Document",
-            path: initialPath,
-        },
-    ];
-    const visitedIds = new Set();
-    const visitedObjects = new WeakSet();
-    const seenKeys = new Set();
-    while (stack.length) {
-        const current = stack.pop();
-        if (!current || typeof current.node !== "object") {
-            continue;
-        }
-
-        const { node } = current;
-        let { elementId, elementType } = current;
-        let displayLabel = current.displayLabel;
-        let path = Array.isArray(current.path) ? [...current.path] : [];
-        if (typeof node.$ID === "string") {
-            if (visitedIds.has(node.$ID)) {
-                continue;
-            }
-            visitedIds.add(node.$ID);
-            elementId = node.$ID;
-        } else if (visitedObjects.has(node)) {
-            continue;
-        } else {
-            visitedObjects.add(node);
-        }
-        if (typeof node.$Type === "string") {
-            elementType = node.$Type;
-        }
-
-        const derivedLabel = deriveNodeLabel(node, displayLabel, "");
-        if (isNonEmptyString(derivedLabel)) {
-            displayLabel = derivedLabel;
-            path = appendToPath(path, derivedLabel);
-        }
-        for (const [key, value] of Object.entries(node)) {
-            if (key.startsWith("$") || value === undefined || value === null) {
-                continue;
-            }
-            if (typeof value === "string") {
-                const trimmed = value.trim();
-                if (!trimmed) {
-                    continue;
-                }
-                if (!trimmed.toLowerCase().includes(searchTermLower)) {
-                    continue;
-                }
-                if (!isNameLikeProperty(key)) {
-                    continue;
-                }
-
-                const ownerId =
-                    typeof node.$ID === "string" ? node.$ID : elementId;
-                if (!ownerId) {
-                    continue;
-                }
-
-                const matchKey = `${ownerId}::${key}`;
-                if (seenKeys.has(matchKey)) {
-                    continue;
-                }
-                seenKeys.add(matchKey);
-                const propertyLabel = formatPropertyLabel(key);
-                const classification = classifyMatch(
-                    elementType,
-                    key,
-                    displayLabel
-                );
-                const variableTypeValue =
-                    (node?.variableType &&
-                    typeof node.variableType === "object" &&
-                    typeof node.variableType.$Type === "string"
-                        ? node.variableType.$Type
-                        : typeof node?.variableType === "string"
-                        ? node.variableType
-                        : classification.variableType) ??
-                    classification.variableType;
-                const initialValueValue =
-                    typeof node?.initialValue === "string"
-                        ? node.initialValue
-                        : classification.initialValue ?? "";
-                const isUnitRootProperty =
-                    ownerId && unitIdValue && ownerId === unitIdValue;
-                const matchModelKey =
-                    isUnitRootProperty && key === "name"
-                        ? "projects"
-                        : defaultModelKey;
+    const visit = (value, context) => {
+        if (typeof value === "string") {
+            if (value.toLowerCase().includes(searchTermLower)) {
                 matches.push({
-                    value: trimmed,
-                    variableName: trimmed,
-                    caption: displayLabel || classification.label,
-                    propertyName: key,
-                    propertyLabel,
-                    targetId: ownerId,
-                    elementId: ownerId,
-                    elementType,
-                    kind: classification.kind,
-                    kindLabel: classification.label,
-                    variableType: variableTypeValue,
-                    initialValue: initialValueValue,
-                    contextLabel: path.length
-                        ? path[path.length - 1]
-                        : displayLabel || classification.label,
-                    contextPath: [...path],
-                    pathDisplay: path.length
-                        ? path.join(
-                              " ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¾ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¾ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¾ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¾ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Âº "
-                          )
-                        : "",
-                    modelKey: matchModelKey,
-                });
-                continue;
-            }
-            if (Array.isArray(value)) {
-                const propertyLabel = formatPropertyLabel(key);
-                for (const item of value) {
-                    if (!item || typeof item !== "object") {
-                        continue;
-                    }
-
-                    const itemLabel = deriveNodeLabel(item, propertyLabel, key);
-                    const nextPath = appendToPath(
-                        path,
-                        propertyLabel,
-                        itemLabel
-                    );
-                    stack.push({
-                        node: item,
-                        elementId:
-                            typeof item.$ID === "string" ? item.$ID : elementId,
-                        elementType: item.$Type ?? elementType,
-                        displayLabel: itemLabel,
-                        path: nextPath,
-                    });
-                }
-                continue;
-            }
-            if (value && typeof value === "object") {
-                const propertyLabel = formatPropertyLabel(key);
-                const objectLabel = deriveNodeLabel(value, propertyLabel, key);
-                const nextPath = appendToPath(path, propertyLabel, objectLabel);
-                stack.push({
-                    node: value,
-                    elementId:
-                        typeof value.$ID === "string" ? value.$ID : elementId,
-                    elementType: value.$Type ?? elementType,
-                    displayLabel: objectLabel,
-                    path: nextPath,
+                    propertyPath: context.path,
+                    currentValue: value,
+                    propertyName:
+                        typeof context.propertyName === "string"
+                            ? context.propertyName
+                            : null,
+                    targetId:
+                        typeof context.elementId === "string" &&
+                        context.elementId
+                            ? context.elementId
+                            : unitId || null,
+                    elementType:
+                        typeof context.elementType === "string"
+                            ? context.elementType
+                            : null,
                 });
             }
+            return;
         }
-    }
+
+        if (!value || typeof value !== "object") {
+            return;
+        }
+
+        if (visited.has(value)) {
+            return;
+        }
+        visited.add(value);
+
+        let nextElementId = context.elementId;
+        let nextElementType = context.elementType;
+        if (typeof value.$ID === "string") {
+            nextElementId = value.$ID;
+        }
+        if (typeof value.$Type === "string") {
+            nextElementType = value.$Type;
+        }
+
+        if (Array.isArray(value)) {
+            value.forEach((item, index) =>
+                visit(item, {
+                    path: context.path.concat(index),
+                    elementId: nextElementId,
+                    elementType: nextElementType,
+                    propertyName: context.propertyName,
+                })
+            );
+            return;
+        }
+
+        Object.entries(value).forEach(([key, child]) => {
+            if (key.startsWith("$") || child === undefined || child === null) {
+                return;
+            }
+            visit(child, {
+                path: context.path.concat(key),
+                elementId: nextElementId,
+                elementType: nextElementType,
+                propertyName: key,
+            });
+        });
+    };
+
+    visit(root, {
+        path: [],
+        elementId:
+            (root && typeof root.$ID === "string" && root.$ID) ||
+            (typeof unitId === "string" ? unitId : null),
+        elementType: root && typeof root.$Type === "string" ? root.$Type : null,
+        propertyName: null,
+    });
     return matches;
 };
 
-const createMatchKey = (componentKey, targetId, fallback = "") => {
-    const normalizedComponent =
-        typeof componentKey === "string" ? componentKey.trim() : "";
-    const normalizedTarget =
-        typeof targetId === "string"
-            ? targetId
-            : targetId !== undefined && targetId !== null
-            ? String(targetId)
-            : "";
-    if (normalizedComponent && normalizedTarget) {
-        return `${normalizedComponent}::${normalizedTarget}`;
-    }
-    if (normalizedTarget) {
-        return normalizedTarget;
-    }
-    return fallback;
-};
-
-const MODEL_COMPONENTS = [
-    {
-        componentKey: "microflows",
-        modelKey: "microflows",
-        label: "Microflow",
-        typePrefixes: ["Microflows$"],
-    },
-    {
-        componentKey: "pages",
-        modelKey: "pages",
-        label: "Page",
-        typePrefixes: ["Pages$"],
-    },
-    {
-        componentKey: "domainModels",
-        modelKey: "domainModels",
-        label: "Domain model",
-        typePrefixes: ["DomainModels$"],
-    },
-    {
-        componentKey: "enumerations",
-        modelKey: "enumerations",
-        label: "Enumeration",
-        typePrefixes: ["Enumerations$"],
-    },
-    {
-        componentKey: "snippets",
-        modelKey: "snippets",
-        label: "Snippet",
-        typePrefixes: ["Pages$Snippet"],
-    },
-    {
-        componentKey: "buildingBlocks",
-        modelKey: "buildingBlocks",
-        label: "Building block",
-        typePrefixes: ["Pages$BuildingBlock"],
-    },
-    {
-        componentKey: "moduleSettings",
-        modelKey: "moduleSettings",
-        label: "Module settings",
-        typePrefixes: ["Projects$ModuleSettings"],
-    },
-];
-
-const ADDITIONAL_DOCUMENT_TYPES = [
-    {
-        componentKey: "nanoflows",
-        modelKey: "projects",
-        label: "Nanoflow",
-        typePrefixes: ["Nanoflows$"],
-    },
-    {
-        componentKey: "javaActions",
-        modelKey: "projects",
-        label: "Java action",
-        typePrefixes: ["JavaActions$"],
-    },
-    {
-        componentKey: "importMappings",
-        modelKey: "projects",
-        label: "Import mapping",
-        typePrefixes: ["Mappings$ImportMapping"],
-    },
-    {
-        componentKey: "exportMappings",
-        modelKey: "projects",
-        label: "Export mapping",
-        typePrefixes: ["Mappings$ExportMapping"],
-    },
-    {
-        componentKey: "messageDefinitions",
-        modelKey: "projects",
-        label: "Message definition",
-        typePrefixes: ["Mappings$MessageDefinition"],
-    },
-    {
-        componentKey: "xmlSchemas",
-        modelKey: "projects",
-        label: "XML schema",
-        typePrefixes: ["XmlSchemas$"],
-    },
-    {
-        componentKey: "jsonStructures",
-        modelKey: "projects",
-        label: "JSON structure",
-        typePrefixes: ["JsonStructures$"],
-    },
-    {
-        componentKey: "documentTemplates",
-        modelKey: "projects",
-        label: "Document template",
-        typePrefixes: ["DocumentTemplates$"],
-    },
-    {
-        componentKey: "rules",
-        modelKey: "projects",
-        label: "Rule",
-        typePrefixes: ["Rules$"],
-    },
-    {
-        componentKey: "constants",
-        modelKey: "projects",
-        label: "Constant",
-        typePrefixes: ["Constants$"],
-    },
-    {
-        componentKey: "javaScriptActions",
-        modelKey: "projects",
-        label: "JavaScript action",
-        typePrefixes: ["JavaScriptActions$"],
-    },
-    {
-        componentKey: "workflows",
-        modelKey: "projects",
-        label: "Workflow",
-        typePrefixes: ["Workflows$"],
-    },
-    {
-        componentKey: "restServices",
-        modelKey: "projects",
-        label: "REST service",
-        typePrefixes: ["RestServices$"],
-    },
-    {
-        componentKey: "odataServices",
-        modelKey: "projects",
-        label: "OData service",
-        typePrefixes: ["DataServices$"],
-    },
-    {
-        componentKey: "publishedServices",
-        modelKey: "projects",
-        label: "Published service",
-        typePrefixes: ["PublishedServices$"],
-    },
-    {
-        componentKey: "scheduledEvents",
-        modelKey: "projects",
-        label: "Scheduled event",
-        typePrefixes: ["ScheduledEvents$"],
-    },
-    {
-        componentKey: "tasks",
-        modelKey: "projects",
-        label: "Task",
-        typePrefixes: ["Tasks$"],
-    },
-    {
-        componentKey: "microflowRules",
-        modelKey: "projects",
-        label: "Microflow rule",
-        typePrefixes: ["Microflows$Rule"],
-    },
-];
-
-const DOCUMENT_TYPE_MAPPINGS = [
-    ...MODEL_COMPONENTS,
-    ...ADDITIONAL_DOCUMENT_TYPES,
-];
-
-const chunkArray = (items, size) => {
-    if (!Array.isArray(items) || size <= 0) {
-        return [];
-    }
-
-    const chunks = [];
-    for (let index = 0; index < items.length; index += size) {
-        chunks.push(items.slice(index, index + size));
-    }
-    return chunks;
-};
-
-const resolveDocumentDescriptor = (unitType) => {
-    if (typeof unitType !== "string" || !unitType) {
+const setNestedProperty = (object, propertyPath, transform) => {
+    if (
+        !object ||
+        typeof object !== "object" ||
+        !Array.isArray(propertyPath) ||
+        propertyPath.length === 0
+    ) {
         return null;
     }
-    for (const descriptor of DOCUMENT_TYPE_MAPPINGS) {
-        if (!descriptor || !Array.isArray(descriptor.typePrefixes)) {
-            continue;
-        }
+
+    let cursor = object;
+    for (let index = 0; index < propertyPath.length - 1; index += 1) {
+        const segment = propertyPath[index];
         if (
-            descriptor.typePrefixes.some((prefix) =>
-                unitType.startsWith(prefix)
-            )
+            cursor === null ||
+            cursor === undefined ||
+            (typeof segment !== "string" && typeof segment !== "number")
         ) {
-            return descriptor;
+            return null;
+        }
+        cursor = cursor[segment];
+    }
+
+    const finalSegment = propertyPath[propertyPath.length - 1];
+    if (
+        cursor === null ||
+        cursor === undefined ||
+        (typeof finalSegment !== "string" && typeof finalSegment !== "number")
+    ) {
+        return null;
+    }
+
+    const currentValue = cursor[finalSegment];
+    if (typeof currentValue !== "string") {
+        return null;
+    }
+
+    const nextValue = transform(currentValue);
+    if (typeof nextValue !== "string" || nextValue === currentValue) {
+        return null;
+    }
+
+    cursor[finalSegment] = nextValue;
+    return nextValue;
+};
+
+const loadUnit = async (componentApi, unitId, unitInfo) => {
+    if (!componentApi) {
+        return null;
+    }
+
+    const matchesUnit = (info) => {
+        const candidateId =
+            info?.$ID ?? info?.id ?? info?.unitId ?? info?.documentId ?? "";
+        return candidateId === unitId;
+    };
+
+    if (typeof componentApi.loadAll === "function") {
+        try {
+            const units = await componentApi.loadAll(matchesUnit, 1);
+            if (Array.isArray(units) && units.length > 0) {
+                return units[0];
+            }
+        } catch (_) {
+            // ignore and fall back
         }
     }
 
-    const sanitizedKey = unitType.replace(/[^a-z0-9$]+/gi, "-");
-    return {
-        componentKey: `projects:${sanitizedKey}`.toLowerCase(),
-        modelKey: "projects",
-        label: formatActionKindLabel(unitType),
-        typePrefixes: [unitType],
-    };
+    if (typeof componentApi.loadUnit === "function") {
+        try {
+            return await componentApi.loadUnit(unitId);
+        } catch (_) {
+            // ignore and fall back
+        }
+    }
+
+    if (
+        typeof componentApi.loadUnits === "function" &&
+        unitInfo &&
+        (unitInfo.$Type || unitInfo.type)
+    ) {
+        try {
+            const units = await componentApi.loadUnits(
+                unitInfo.$Type ?? unitInfo.type,
+                [unitId]
+            );
+            if (Array.isArray(units) && units.length > 0) {
+                return units[0];
+            }
+        } catch (_) {
+            // ignore and fail below
+        }
+    }
+
+    return null;
 };
 
-function App({
-    canSearch,
-    canOpenDocuments,
-    onSearch,
-    onReplace,
-    onOpenDocument,
-}) {
+function App() {
     const [searchTerm, setSearchTerm] = useState("");
     const [replaceTerm, setReplaceTerm] = useState("");
     const [results, setResults] = useState([]);
     const [isSearching, setIsSearching] = useState(false);
+    const [isReplacing, setIsReplacing] = useState(false);
     const [error, setError] = useState(null);
-    const [hasSearched, setHasSearched] = useState(false);
-    const [lastSearchTerm, setLastSearchTerm] = useState("");
-    const [replaceStatuses, setReplaceStatuses] = useState({});
-    const [activeReplaceId, setActiveReplaceId] = useState(null);
-    const [isReplacingAll, setIsReplacingAll] = useState(false);
-    const hasResults = results.length > 0;
-    const buttonLabel = isSearching ? "Searching..." : "Search";
-    const replaceAllLabel = isReplacingAll ? "Replacing..." : "Replace all";
-    const handleSubmit = async (event) => {
-        event.preventDefault();
-        const trimmed = searchTerm.trim();
-        if (!onSearch || isSearching) {
-            return;
-        }
-        if (!trimmed) {
+
+    const handleSearch = useCallback(async () => {
+        const trimmedSearch = searchTerm.trim();
+        if (!trimmedSearch) {
             setError("Enter text to search for.");
             setResults([]);
-            setHasSearched(false);
             return;
         }
+
+        if (typeof window === "undefined" || !window.componentContext) {
+            setError("Component context is not available.");
+            setResults([]);
+            return;
+        }
+
         setIsSearching(true);
         setError(null);
-        setReplaceStatuses({});
-        setActiveReplaceId(null);
-        try {
-            const matches = await onSearch(trimmed);
-            setResults(matches);
-            setHasSearched(true);
-            setLastSearchTerm(trimmed);
-        } catch (err) {
-            const message = err instanceof Error ? err.message : String(err);
-            setError(message);
-            setResults([]);
-            setHasSearched(true);
-            setLastSearchTerm(trimmed);
-        } finally {
-            setIsSearching(false);
-        }
-    };
+        setResults([]);
 
-    const handleReplaceClick = async (result, match) => {
-        const trimmedSearch = searchTerm.trim();
-        const unitId = result?.documentId;
-        const componentKey = result?.componentKey || match?.componentKey;
-        const modelKey = result?.modelKey || match?.modelKey || componentKey;
-        const targetId =
-            match?.targetId ||
-            match?.elementId ||
-            match?.actionElementId ||
-            match?.actionId;
-        if (
-            !onReplace ||
-            !trimmedSearch ||
-            !targetId ||
-            !unitId ||
-            !componentKey ||
-            !modelKey ||
-            isReplacingAll
-        ) {
-            return;
-        }
-
-        const matchKey = createMatchKey(
-            componentKey,
-            targetId,
-            `${unitId}-${componentKey}`
-        );
-        setActiveReplaceId(matchKey);
         try {
-            const payload = [
-                {
-                    documentId: unitId,
+            const studioPro = getStudioProApi(window.componentContext);
+            const modelApis = studioPro?.app?.model ?? {};
+
+            const availableComponents = COMPONENT_API_KEYS.map(
+                (componentKey) => ({
                     componentKey,
-                    modelKey,
-                    matches: [
-                        {
-                            ...match,
-                            componentKey,
-                            modelKey,
-                            targetId,
-                        },
-                    ],
-                },
-            ];
-            const response = await onReplace(
-                payload,
-                trimmedSearch,
-                replaceTerm
+                    api: modelApis?.[componentKey],
+                })
+            ).filter(
+                (entry) =>
+                    entry.api &&
+                    typeof entry.api.getUnitsInfo === "function" &&
+                    (typeof entry.api.loadAll === "function" ||
+                        typeof entry.api.loadUnit === "function" ||
+                        typeof entry.api.loadUnits === "function")
             );
-            const replacements = Array.isArray(response?.replacements)
-                ? response.replacements
-                : [];
-            if (response?.success && replacements.length) {
-                const replacement = replacements[0];
-                const replacementTargetId =
-                    replacement?.targetId || replacement?.actionId || targetId;
-                const replacementKey = createMatchKey(
-                    componentKey,
-                    replacementTargetId,
-                    matchKey
-                );
-                setReplaceStatuses((previous) => {
-                    const next = { ...previous };
-                    next[replacementKey] = {
-                        status: "success",
-                        oldName: replacement?.oldName ?? "",
-                        newName: replacement?.newName ?? "",
-                        kindLabel:
-                            replacement?.kindLabel ?? match?.kindLabel ?? "",
-                    };
-                    return next;
-                });
-                setResults((previousResults) =>
-                    previousResults.map((item) => {
-                        if (
-                            item.documentId !== unitId ||
-                            item.componentKey !== componentKey ||
-                            (item.modelKey && item.modelKey !== modelKey)
-                        ) {
-                            return item;
-                        }
-                        return {
-                            ...item,
-                            modelKey: item.modelKey ?? modelKey,
-                            matches: item.matches?.map((existingMatch) => {
-                                const existingTargetId =
-                                    existingMatch.targetId ||
-                                    existingMatch.elementId ||
-                                    existingMatch.actionElementId ||
-                                    existingMatch.actionId ||
-                                    existingMatch.$ID;
-                                const existingKey = createMatchKey(
-                                    componentKey,
-                                    existingTargetId
-                                );
-                                if (existingKey !== replacementKey) {
-                                    return existingMatch;
-                                }
 
-                                const updatedValue =
-                                    replacement?.newName ??
-                                    existingMatch.value ??
-                                    existingMatch.variableName;
-                                return {
-                                    ...existingMatch,
-                                    modelKey: modelKey,
-                                    targetId: existingTargetId,
-                                    elementId: existingTargetId,
-                                    value: updatedValue,
-                                    variableName: updatedValue,
-                                };
-                            }),
-                        };
-                    })
+            if (!availableComponents.length) {
+                throw new Error(
+                    "No searchable component APIs are available in Studio Pro."
                 );
-            } else {
-                const message =
-                    response?.message ||
-                    "Could not perform the replace operation.";
-                setReplaceStatuses((previous) => ({
-                    ...previous,
-                    [matchKey]: {
-                        status: "error",
-                        message,
-                    },
-                }));
             }
-        } catch (replaceError) {
-            const message =
-                replaceError instanceof Error
-                    ? replaceError.message
-                    : String(replaceError ?? "Unknown error");
-            setReplaceStatuses((previous) => ({
-                ...previous,
-                [matchKey]: {
-                    status: "error",
-                    message,
-                },
-            }));
-        } finally {
-            setActiveReplaceId(null);
-        }
-    };
 
-    const handleReplaceAll = async () => {
-        const trimmedSearch = searchTerm.trim();
-        if (
-            !onReplace ||
-            !trimmedSearch ||
-            !Array.isArray(results) ||
-            !results.length ||
-            isReplacingAll
-        ) {
-            return;
-        }
-        setIsReplacingAll(true);
-        setActiveReplaceId(null);
-        setError(null);
-        try {
-            const response = await onReplace(
-                results,
-                trimmedSearch,
-                replaceTerm
+            const componentInfoTasks = availableComponents.map((entry) =>
+                entry.api
+                    .getUnitsInfo()
+                    .then((infos) => ({
+                        ...entry,
+                        infos: Array.isArray(infos) ? infos : [],
+                    }))
+                    .catch(() => ({
+                        ...entry,
+                        infos: [],
+                    }))
             );
-            const replacements = Array.isArray(response?.replacements)
-                ? response.replacements
-                : [];
-            if (response?.success && replacements.length) {
-                const statusUpdates = {};
-                const replacementsByKey = new Map();
-                for (const replacement of replacements) {
-                    const componentKey =
-                        (typeof replacement?.componentKey === "string" &&
-                            replacement.componentKey) ||
+
+            const componentInfos = await Promise.all(componentInfoTasks);
+            const lowerSearch = trimmedSearch.toLowerCase();
+            const aggregatedMatches = [];
+
+            for (const { componentKey, api, infos } of componentInfos) {
+                for (const info of infos) {
+                    const unitId =
+                        info?.$ID ??
+                        info?.id ??
+                        info?.unitId ??
+                        info?.documentId ??
                         "";
-                    const modelKey =
-                        (typeof replacement?.modelKey === "string" &&
-                            replacement.modelKey) ||
-                        componentKey ||
-                        "";
-                    const targetIdentifier =
-                        replacement?.targetId || replacement?.actionId || "";
-                    if (!componentKey || !targetIdentifier) {
+                    if (!unitId) {
                         continue;
                     }
 
-                    const key = createMatchKey(componentKey, targetIdentifier);
-                    replacementsByKey.set(key, {
-                        componentKey,
-                        modelKey,
-                        targetId: targetIdentifier,
-                        newName: replacement?.newName ?? "",
-                        oldName: replacement?.oldName ?? "",
-                        kindLabel: replacement?.kindLabel ?? "",
-                    });
-                    statusUpdates[key] = {
-                        status: "success",
-                        oldName: replacement?.oldName ?? "",
-                        newName: replacement?.newName ?? "",
-                        kindLabel: replacement?.kindLabel ?? "",
-                    };
+                    const unit = await loadUnit(api, unitId, info);
+                    if (!unit) {
+                        continue;
+                    }
+
+                    const matches = findInObjectRecursive(
+                        unit,
+                        lowerSearch,
+                        unitId
+                    );
+                    for (const match of matches) {
+                        aggregatedMatches.push({
+                            id: generateMatchId(),
+                            unitId,
+                            unitName:
+                                info?.name ??
+                                info?.documentName ??
+                                unit?.name ??
+                                "(unnamed)",
+                            unitType: info?.$Type ?? info?.type ?? unit?.$Type,
+                            moduleName:
+                                info?.moduleName ?? unit?.moduleName ?? "",
+                            componentKey,
+                            propertyPath: match.propertyPath,
+                            currentValue: match.currentValue,
+                            propertyName: match.propertyName,
+                            targetId: match.targetId,
+                            elementType: match.elementType,
+                            status: "pending",
+                            error: null,
+                        });
+                    }
                 }
-                setReplaceStatuses((previous) => ({
-                    ...previous,
-                    ...statusUpdates,
-                }));
-                setResults((previousResults) =>
-                    previousResults.map((item) => {
-                        if (!Array.isArray(item.matches)) {
+            }
+
+            setResults(aggregatedMatches);
+            if (!aggregatedMatches.length) {
+                setError(
+                    `No matches were found containing "${trimmedSearch}".`
+                );
+            }
+        } catch (searchError) {
+            const message =
+                searchError instanceof Error
+                    ? searchError.message
+                    : String(searchError ?? "Search failed.");
+            setError(message);
+            setResults([]);
+        } finally {
+            setIsSearching(false);
+        }
+    }, [searchTerm]);
+
+    const processUnitReplacements = useCallback(
+        async (unitId, componentKey, matchesForUnit) => {
+            if (!matchesForUnit.length) {
+                return new Map();
+            }
+
+            if (typeof window === "undefined" || !window.componentContext) {
+                throw new Error("Component context is not available.");
+            }
+
+            const trimmedSearch = searchTerm.trim();
+            if (!trimmedSearch) {
+                throw new Error("Search term is required to replace values.");
+            }
+
+            const studioPro = getStudioProApi(window.componentContext);
+            const modelApis = studioPro?.app?.model ?? {};
+            const component = modelApis?.[componentKey];
+            if (!component) {
+                throw new Error(
+                    `Component API "${componentKey}" is not available.`
+                );
+            }
+
+            const unit = await loadUnit(component, unitId, {
+                $Type: matchesForUnit[0].unitType,
+                type: matchesForUnit[0].unitType,
+            });
+            if (!unit) {
+                throw new Error(`Unable to load unit "${unitId}".`);
+            }
+
+            const pattern = new RegExp(escapeRegExp(trimmedSearch), "gi");
+            const replacementValue = String(replaceTerm ?? "");
+            const updates = new Map();
+            const operations = [];
+            let modified = false;
+            let requiresSave = false;
+
+            for (const match of matchesForUnit) {
+                const propertyPath = Array.isArray(match.propertyPath)
+                    ? match.propertyPath
+                    : [];
+                const updatedValue = setNestedProperty(
+                    unit,
+                    propertyPath,
+                    (value) => value.replace(pattern, replacementValue)
+                );
+                if (typeof updatedValue === "string") {
+                    modified = true;
+                    updates.set(match.id, updatedValue);
+                    if (
+                        typeof match.propertyName === "string" &&
+                        match.propertyName &&
+                        typeof match.targetId === "string" &&
+                        match.targetId
+                    ) {
+                        operations.push({
+                            type: "setProperty",
+                            unitId,
+                            targetId: match.targetId,
+                            propertyName: match.propertyName,
+                            value: updatedValue,
+                        });
+                    } else {
+                        requiresSave = true;
+                    }
+                }
+            }
+
+            if (modified) {
+                if (operations.length) {
+                    try {
+                        await component.applyChanges(operations);
+                    } catch (operationError) {
+                        const message =
+                            operationError instanceof Error
+                                ? operationError.message
+                                : String(operationError ?? "Unknown error");
+                        throw new Error(
+                            `Failed to apply changes for unit "${unitId}": ${message}`
+                        );
+                    }
+                }
+                if (requiresSave || !operations.length) {
+                    if (typeof component.save !== "function") {
+                        throw new Error(
+                            `Component API "${componentKey}" does not support saving documents.`
+                        );
+                    }
+                    await component.save(unit);
+                }
+            }
+
+            return updates;
+        },
+        [replaceTerm, searchTerm]
+    );
+
+    const handleReplaceOne = useCallback(
+        async (matchId) => {
+            const match = results.find((item) => item.id === matchId);
+            if (!match || match.status === "success") {
+                return;
+            }
+
+            setIsReplacing(true);
+            setResults((previous) =>
+                previous.map((item) =>
+                    item.id === matchId
+                        ? { ...item, status: "replacing", error: null }
+                        : item
+                )
+            );
+
+            try {
+                const updates = await processUnitReplacements(match.unitId, match.componentKey, [
+                    match,
+                ]);
+
+                setResults((previous) =>
+                    previous.map((item) => {
+                        if (item.id !== matchId) {
                             return item;
                         }
-
-                        const componentKey = item.componentKey;
-                        const modelKey = item.modelKey || componentKey;
+                        const nextValue = updates.get(matchId);
+                        if (updates.size === 0) {
+                            return {
+                                ...item,
+                                status: "success",
+                                error: null,
+                            };
+                        }
                         return {
                             ...item,
-                            modelKey,
-                            matches: item.matches.map((match, matchIndex) => {
-                                const targetIdentifier =
-                                    match?.targetId ||
-                                    match?.elementId ||
-                                    match?.actionElementId ||
-                                    match?.actionId;
-                                const matchComponentKey =
-                                    match?.componentKey || componentKey;
-                                const key = createMatchKey(
-                                    matchComponentKey,
-                                    targetIdentifier,
-                                    `${matchComponentKey || "match"}-${
-                                        targetIdentifier || matchIndex
-                                    }`
-                                );
-                                const replacementInfo =
-                                    replacementsByKey.get(key);
-                                if (!replacementInfo) {
-                                    return match;
-                                }
-
-                                const resolvedTargetId =
-                                    targetIdentifier ||
-                                    replacementInfo.targetId ||
-                                    match?.targetId ||
-                                    match?.elementId ||
-                                    match?.actionElementId ||
-                                    match?.actionId ||
-                                    match?.$ID ||
-                                    key;
-                                const updatedValue =
-                                    replacementInfo.newName ??
-                                    match.value ??
-                                    match.variableName;
-                                return {
-                                    ...match,
-                                    componentKey: matchComponentKey,
-                                    modelKey:
-                                        replacementInfo.modelKey ||
-                                        match.modelKey ||
-                                        modelKey,
-                                    targetId: resolvedTargetId,
-                                    elementId: resolvedTargetId,
-                                    value: updatedValue,
-                                    variableName: updatedValue,
-                                };
-                            }),
+                            status: "success",
+                            currentValue:
+                                typeof nextValue === "string"
+                                    ? nextValue
+                                    : item.currentValue,
+                            error: null,
                         };
                     })
                 );
-            } else {
+            } catch (replaceError) {
                 const message =
-                    response?.message || "No matches required changes.";
-                setError(message);
+                    replaceError instanceof Error
+                        ? replaceError.message
+                        : String(replaceError ?? "Replace failed.");
+                setResults((previous) =>
+                    previous.map((item) =>
+                        item.id === matchId
+                            ? { ...item, status: "error", error: message }
+                            : item
+                    )
+                );
+            } finally {
+                setIsReplacing(false);
             }
+        },
+        [processUnitReplacements, results]
+    );
+
+    const handleReplaceAll = useCallback(async () => {
+        const pendingMatches = results.filter(
+            (item) => item.status === "pending"
+        );
+        if (!pendingMatches.length) {
+            return;
+        }
+
+        setIsReplacing(true);
+        setError(null);
+        setResults((previous) =>
+            previous.map((item) =>
+                item.status === "pending"
+                    ? { ...item, status: "replacing", error: null }
+                    : item
+            )
+        );
+
+        try {
+            const groups = new Map();
+            for (const match of pendingMatches) {
+                const key = `${match.componentKey}::${match.unitId}`;
+                if (!groups.has(key)) {
+                    groups.set(key, []);
+                }
+                groups.get(key).push(match);
+            }
+
+            const tasks = Array.from(groups.entries()).map(
+                ([key, matchesForUnit]) => {
+                    const [componentKey, unitId] = key.split("::");
+                    return processUnitReplacements(
+                        unitId,
+                        componentKey,
+                        matchesForUnit
+                    )
+                        .then((updates) => ({
+                            key,
+                            status: "fulfilled",
+                            updates,
+                        }))
+                        .catch((reason) => ({
+                            key,
+                            status: "rejected",
+                            reason,
+                        }));
+                }
+            );
+
+            const settled = await Promise.all(tasks);
+            const settledMap = new Map(
+                settled.map((item) => [item.key, item])
+            );
+
+            setResults((previous) =>
+                previous.map((item) => {
+                    if (item.status !== "replacing") {
+                        return item;
+                    }
+                    const groupKey = `${item.componentKey}::${item.unitId}`;
+                    const result = settledMap.get(groupKey);
+                    if (!result) {
+                        return item;
+                    }
+                    if (result.status === "fulfilled") {
+                        const nextValue =
+                            result.updates instanceof Map
+                                ? result.updates.get(item.id)
+                                : undefined;
+                        return {
+                            ...item,
+                            status: "success",
+                            currentValue:
+                                typeof nextValue === "string"
+                                    ? nextValue
+                                    : item.currentValue,
+                            error: null,
+                        };
+                    }
+
+                    const reason = result.reason;
+                    const message =
+                        reason instanceof Error
+                            ? reason.message
+                            : String(reason ?? "Replace failed.");
+                    return { ...item, status: "error", error: message };
+                })
+            );
         } catch (replaceAllError) {
             const message =
                 replaceAllError instanceof Error
                     ? replaceAllError.message
-                    : String(replaceAllError ?? "Unknown error");
+                    : String(replaceAllError ?? "Replace all failed.");
             setError(message);
+            setResults((previous) =>
+                previous.map((item) =>
+                    item.status === "replacing"
+                        ? { ...item, status: "error", error: message }
+                        : item
+                )
+            );
         } finally {
-            setIsReplacingAll(false);
+            setIsReplacing(false);
         }
-    };
+    }, [processUnitReplacements, results]);
 
-    const renderMatchItem = (result, match, matchIndex) => {
-        if (!result || !match) {
-            return null;
+    const statusSummary = useMemo(() => {
+        const total = results.length;
+        if (!total) {
+            return "No matches yet. Run a search to view results.";
         }
+        const pending = results.filter((item) => item.status === "pending")
+            .length;
+        const succeeded = results.filter((item) => item.status === "success")
+            .length;
+        const failed = results.filter((item) => item.status === "error").length;
+        return `Matches: ${total} | Pending: ${pending} | Success: ${succeeded} | Errors: ${failed}`;
+    }, [results]);
 
-        const targetId =
-            match?.targetId ||
-            match?.elementId ||
-            match?.actionElementId ||
-            match?.actionId;
-        const componentKey = match?.componentKey || result.componentKey;
-        const modelKey = match?.modelKey || result.modelKey || componentKey;
-        const matchKey = createMatchKey(
-            componentKey,
-            targetId,
-            `${result.documentId || "document"}-${matchIndex}`
-        );
-        if (!matchKey) {
-            return null;
-        }
-
-        const status = replaceStatuses[matchKey];
-        const isProcessing = activeReplaceId === matchKey;
-        const isSuccess = status?.status === "success";
-        const replaceDisabled =
-            isProcessing ||
-            !onReplace ||
-            !trimmedInput ||
-            !targetId ||
-            isReplacingAll ||
-            isSuccess;
-        const matchValue = match?.value || match?.variableName || "(empty)";
-        const isMicroflowMatch = componentKey === "microflows";
-        const contextSegments = Array.isArray(match?.contextPath)
-            ? match.contextPath.filter(
-                  (segment) => typeof segment === "string" && segment.trim()
-              )
-            : [];
-        let contextDisplay = match?.pathDisplay || match?.contextLabel || "-";
-        if (contextSegments.length) {
-            let segments = contextSegments.map((segment) => segment.trim());
-            const matchValueLower =
-                typeof matchValue === "string"
-                    ? matchValue.trim().toLowerCase()
-                    : "";
-            if (
-                matchValueLower &&
-                segments.length &&
-                segments[segments.length - 1].toLowerCase() === matchValueLower
-            ) {
-                segments = segments.slice(0, -1);
+    const onSubmit = useCallback(
+        (event) => {
+            event.preventDefault();
+            if (!isSearching) {
+                void handleSearch();
             }
-            if (segments.length) {
-                contextDisplay = segments.join(" > ");
-            }
-        }
+        },
+        [handleSearch, isSearching]
+    );
 
-        const buttonStyle = {
-            ...styles.matchButton,
-            ...(isSuccess ? styles.matchButtonSuccess : {}),
-            opacity: replaceDisabled && !isSuccess ? 0.65 : 1,
-            cursor: replaceDisabled
-                ? isSuccess
-                    ? "default"
-                    : "not-allowed"
-                : "pointer",
-        };
-        return (
-            <div key={matchKey} style={styles.matchItem}>
-                <div style={styles.matchHeader}>
-                    <div>
-                        <strong>
-                            {match?.kindLabel ||
-                                match?.propertyLabel ||
-                                "Match"}
-                            :
-                        </strong>{" "}
-                        {matchValue}
-                    </div>
-                    <button
-                        type="button"
-                        style={buttonStyle}
-                        disabled={replaceDisabled}
-                        onClick={() =>
-                            handleReplaceClick(result, {
-                                ...match,
-                                componentKey,
-                                modelKey,
-                            })
-                        }
-                    >
-                        {isProcessing
-                            ? "Replacing..."
-                            : isSuccess
-                            ? "Replaced"
-                            : "Replace"}
-                    </button>
-                </div>
-                <div>
-                    <strong>Context:</strong> {contextDisplay || "-"}
-                </div>
-                {!isMicroflowMatch ? (
-                    <div>
-                        <strong>Element type:</strong>{" "}
-                        {formatActionKindLabel(match?.elementType) || "Unknown"}
-                    </div>
-                ) : null}
-                {match?.variableType ? (
-                    <div>
-                        <strong>Value type:</strong> {match.variableType}
-                    </div>
-                ) : null}
-                {status ? (
-                    <div
-                        style={{
-                            ...styles.replaceStatus,
-                            ...(status.status === "success"
-                                ? styles.replaceStatusSuccess
-                                : styles.replaceStatusError),
-                        }}
-                    >
-                        {status.status === "success" ? (
-                            <>
-                                {status.kindLabel
-                                    ? `${status.kindLabel}: `
-                                    : ""}
-                                Updated from{" "}
-                                <code>{status.oldName ?? "(empty)"}</code> to{" "}
-                                <code>{status.newName ?? "(empty)"}</code>.
-                            </>
-                        ) : (
-                            status.message || "Replace failed."
-                        )}
-                    </div>
-                ) : null}
-            </div>
-        );
-    };
-
-    const handleOpenDocument = async (result) => {
-        if (!result || !onOpenDocument || !canOpenDocuments) {
-            return;
-        }
-        try {
-            await onOpenDocument(result);
-            setError(null);
-        } catch (openError) {
-            const message =
-                openError instanceof Error
-                    ? openError.message
-                    : String(openError ?? "Failed to open document.");
-            setError(message);
-        }
-    };
-
-    const summary = useMemo(() => {
-        if (isSearching) {
-            return `Searching for "${searchTerm.trim()}"...`;
-        }
-        if (!hasSearched) {
-            return "Enter text and press search to locate matching properties across your documents.";
-        }
-        if (!hasResults) {
-            return `No documents contained a matching property for "${lastSearchTerm}".`;
-        }
-        return `Found ${results.length} document${
-            results.length === 1 ? "" : "s"
-        } containing "${lastSearchTerm}".`;
-    }, [
-        isSearching,
-        hasSearched,
-        hasResults,
-        results.length,
-        lastSearchTerm,
-        searchTerm,
-    ]);
-
-    const trimmedInput = searchTerm.trim();
-    const searchDisabled =
-        !canSearch || isSearching || !trimmedInput || isReplacingAll;
+    const findDisabled = isSearching || !searchTerm.trim();
     const replaceAllDisabled =
-        !canSearch ||
         isSearching ||
-        isReplacingAll ||
-        !trimmedInput ||
-        !hasResults ||
-        !onReplace;
+        isReplacing ||
+        !results.some((item) => item.status === "pending");
+
+    const statusStyles = {
+        pending: { backgroundColor: "#353b4b", color: "#d0d4e4" },
+        replacing: { backgroundColor: "#3b82f6", color: "#ffffff" },
+        success: { backgroundColor: "#22c55e", color: "#052e16" },
+        error: { backgroundColor: "#f87171", color: "#450a0a" },
+    };
+
     return (
         <div style={styles.page}>
             <div style={styles.panel}>
-                <h1 style={{ margin: 0 }}>Find and replace extension</h1>
-                <p style={styles.helper}>
-                    Provide the text you want to locate. We'll list the
-                    documents that contain a matching property so you can review
-                    and update them quickly.
+                <h1 style={{ margin: 0 }}>Search and Replace</h1>
+                <p style={{ marginTop: "0.75rem", color: "#c2c7d4" }}>
+                    Search Mendix documents for a string and replace matches
+                    with a new value.
                 </p>
-                <form style={styles.formRow} onSubmit={handleSubmit}>
-                    <input
-                        type="text"
-                        placeholder="Enter text to search"
-                        value={searchTerm}
-                        onChange={(event) => setSearchTerm(event.target.value)}
-                        style={styles.input}
-                        disabled={!canSearch || isSearching}
-                    />
+                <form style={styles.formRow} onSubmit={onSubmit}>
+                    <label style={{ display: "flex", flexDirection: "column" }}>
+                        <span style={{ marginBottom: "0.35rem" }}>Find</span>
+                        <input
+                            type="text"
+                            value={searchTerm}
+                            onChange={(event) =>
+                                setSearchTerm(event.target.value)
+                            }
+                            style={styles.input}
+                            placeholder="Enter text to search"
+                            disabled={isSearching || isReplacing}
+                        />
+                    </label>
+                    <label style={{ display: "flex", flexDirection: "column" }}>
+                        <span style={{ marginBottom: "0.35rem" }}>
+                            Replace with
+                        </span>
+                        <input
+                            type="text"
+                            value={replaceTerm}
+                            onChange={(event) =>
+                                setReplaceTerm(event.target.value)
+                            }
+                            style={styles.input}
+                            placeholder="Enter replacement text"
+                            disabled={isSearching}
+                        />
+                    </label>
                     <button
                         type="submit"
                         style={{
                             ...styles.button,
-                            opacity: searchDisabled ? 0.65 : 1,
-                            cursor: searchDisabled ? "not-allowed" : "pointer",
+                            ...(findDisabled ? styles.buttonDisabled : {}),
                         }}
-                        disabled={searchDisabled}
+                        disabled={findDisabled}
                     >
-                        {buttonLabel}
+                        {isSearching ? "Searching..." : "Find All"}
                     </button>
-                    <input
-                        type="text"
-                        placeholder="Enter replacement value"
-                        value={replaceTerm}
-                        onChange={(event) => setReplaceTerm(event.target.value)}
-                        style={{ ...styles.input, flex: "1 1 280px" }}
-                        disabled={!canSearch || isSearching || isReplacingAll}
-                    />
                     <button
                         type="button"
+                        onClick={() => void handleReplaceAll()}
                         style={{
                             ...styles.button,
-                            opacity: replaceAllDisabled ? 0.65 : 1,
-                            cursor: replaceAllDisabled
-                                ? "not-allowed"
-                                : "pointer",
-                            flex: "0 0 auto",
+                            ...(replaceAllDisabled
+                                ? styles.buttonDisabled
+                                : {}),
                         }}
                         disabled={replaceAllDisabled}
-                        onClick={handleReplaceAll}
                     >
-                        {replaceAllLabel}
+                        {isReplacing ? "Replacing..." : "Replace All"}
                     </button>
                 </form>
-                <div
-                    style={{
-                        marginTop: "1.25rem",
-                        color: "#9aa2b5",
-                        fontSize: "0.9rem",
-                    }}
-                >
-                    {summary}
+                <div style={{ marginTop: "1.5rem", color: "#9aa2b5" }}>
+                    {statusSummary}
                 </div>
                 {error ? <div style={styles.errorBox}>{error}</div> : null}
-                {hasResults ? (
-                    <div style={styles.resultsSection}>
-                        {results.map((result, index) => {
-                            const matchesForResult = Array.isArray(
-                                result.matches
-                            )
-                                ? result.matches
-                                : [];
-                            const resultKey =
-                                result.documentId ||
-                                result.qualifiedName ||
-                                result.displayName ||
-                                `document-${index}`;
-                            const titleName =
-                                result.documentName ||
-                                result.name ||
-                                (result.displayName &&
-                                result.displayName !== result.documentName
-                                    ? result.displayName
-                                    : undefined) ||
-                                result.qualifiedName ||
-                                result.documentType ||
-                                "(unnamed)";
-                            const openDisabled =
-                                !result?.documentId ||
-                                !onOpenDocument ||
-                                !canOpenDocuments;
+                {results.length ? (
+                    <ul style={styles.results}>
+                        {results.map((match) => {
+                            const badgeStyle =
+                                statusStyles[match.status] ?? statusStyles.pending;
+                            const replaceDisabled =
+                                match.status !== "pending" || isReplacing;
+
                             return (
-                                <div
-                                    key={`${resultKey}-${index}`}
-                                    style={styles.resultItem}
-                                >
-                                    <div style={styles.resultHeader}>
-                                        <div style={styles.resultTitle}>
-                                            {titleName}
-                                            {result.moduleName ? (
-                                                <span style={styles.badge}>
-                                                    {result.moduleName}
-                                                </span>
-                                            ) : null}{" "}
+                                <li key={match.id} style={styles.resultItem}>
+                                    <div
+                                        style={{
+                                            display: "flex",
+                                            justifyContent: "space-between",
+                                            gap: "1rem",
+                                            flexWrap: "wrap",
+                                        }}
+                                    >
+                                        <div>
+                                            <div style={{ fontWeight: 600 }}>
+                                                {match.unitName}
+                                            </div>
+                                            <div
+                                                style={{
+                                                    fontSize: "0.85rem",
+                                                    color: "#b9bfd1",
+                                                }}
+                                            >
+                                                {match.moduleName
+                                                    ? `${match.moduleName} - ${match.unitType ?? "Unknown"}`
+                                                    : match.unitType ?? "Unknown"}
+                                            </div>
+                                            <div
+                                                style={{
+                                                    marginTop: "0.35rem",
+                                                    fontSize: "0.85rem",
+                                                    color: "#9aa2b5",
+                                                }}
+                                            >
+                                                Path:{" "}
+                                                {formatPropertyPath(
+                                                    match.propertyPath
+                                                ) || "(root)"}
+                                            </div>
                                         </div>
-                                        <button
-                                            type="button"
+                                        <span
                                             style={{
-                                                ...styles.openDocumentButton,
-                                                opacity: openDisabled ? 0.6 : 1,
-                                                cursor: openDisabled
-                                                    ? "not-allowed"
-                                                    : "pointer",
+                                                ...styles.statusBadge,
+                                                ...badgeStyle,
                                             }}
-                                            disabled={openDisabled}
-                                            onClick={() =>
-                                                handleOpenDocument(result)
-                                            }
                                         >
-                                            Open document
-                                        </button>
+                                            {match.status}
+                                        </span>
                                     </div>
-                                    <div style={styles.metaList}>
-                                        <div style={styles.metaItem}>
-                                            <strong>Document type:</strong>{" "}
-                                            {result.documentType || "Unknown"}
-                                        </div>
-                                        <div style={styles.metaItem}>
-                                            <strong>Matches found:</strong>{" "}
-                                            {matchesForResult.length}
-                                        </div>
+                                    <div style={styles.valueBox}>
+                                        {match.currentValue}
                                     </div>
-                                    {matchesForResult.length ? (
-                                        <div style={styles.matchList}>
-                                            {matchesForResult.map(
-                                                (match, matchIndex) =>
-                                                    renderMatchItem(
-                                                        result,
-                                                        match,
-                                                        matchIndex
+                                    <div style={styles.matchFooter}>
+                                        {match.status === "pending" ? (
+                                            <button
+                                                type="button"
+                                                style={{
+                                                    ...styles.replaceButton,
+                                                    ...(replaceDisabled
+                                                        ? styles.replaceButtonDisabled
+                                                        : {}),
+                                                }}
+                                                disabled={replaceDisabled}
+                                                onClick={() =>
+                                                    void handleReplaceOne(
+                                                        match.id
                                                     )
-                                            )}
-                                        </div>
-                                    ) : null}
-                                </div>
+                                                }
+                                            >
+                                                Replace
+                                            </button>
+                                        ) : null}
+                                        {match.status === "error" &&
+                                        match.error ? (
+                                            <span style={styles.errorText}>
+                                                {match.error}
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                </li>
                             );
                         })}
-                    </div>
+                    </ul>
                 ) : null}
             </div>
         </div>
@@ -1419,765 +939,44 @@ function App({
 class TabComponent {
     constructor() {
         this.root = null;
-        this.studioPro = null;
-        this.canOpenDocuments = false;
     }
+
     ensureRoot() {
         if (!this.root) {
             const host = document.getElementById("root");
             this.root = createRoot(host);
         }
     }
+
     async loaded(componentContext) {
-        this.studioPro = getStudioProApi(componentContext);
-        this.canOpenDocuments =
-            Boolean(this.studioPro?.ui?.editors) &&
-            typeof this.studioPro.ui.editors?.editDocument === "function";
+        if (typeof window !== "undefined") {
+            window.componentContext = componentContext;
+        }
         this.ensureRoot();
         this.root.render(
             <StrictMode>
-                <App
-                    onSearch={(term) => this.searchDocuments(term)}
-                    onReplace={(matches, search, replace) =>
-                        this.performReplace(matches, search, replace)
-                    }
-                    onOpenDocument={(result) => this.openDocument(result)}
-                    canSearch={Boolean(this.studioPro)}
-                    canOpenDocuments={this.canOpenDocuments}
-                />
+                <App />
             </StrictMode>
         );
     }
-    async searchDocuments(rawTerm) {
-        if (!this.studioPro) {
-            throw new Error("Studio Pro API is not available yet.");
+
+    async unloaded() {
+        if (this.root) {
+            this.root.unmount();
+            this.root = null;
         }
-
-        const searchTermLower = rawTerm.trim().toLowerCase();
-        if (!searchTermLower) {
-            return [];
-        }
-
-        const aggregatedResults = new Map();
-        const appendResults = (entries) => {
-            if (!Array.isArray(entries)) {
-                return;
-            }
-            for (const result of entries) {
-                if (!result || !result.documentId) {
-                    continue;
-                }
-
-                const key = `${
-                    result.componentKey || result.modelKey || "doc"
-                }::${result.documentId}`;
-                aggregatedResults.set(key, result);
-            }
-        };
-
-        const projectsApi = this.studioPro.app.model?.projects;
-        if (this.canTraverseProject(projectsApi)) {
-            try {
-                const projectResults = await this.searchDocumentsAcrossProject(
-                    searchTermLower,
-                    projectsApi
-                );
-                appendResults(projectResults);
-            } catch (error) {
-                if (
-                    typeof console !== "undefined" &&
-                    typeof console.warn === "function"
-                ) {
-                    console.warn(
-                        "[searchDocuments] Project traversal failed:",
-                        error
-                    );
-                }
-            }
-        }
-        try {
-            const componentResults = await this.searchDocumentsViaComponents(
-                searchTermLower
-            );
-            appendResults(componentResults);
-        } catch (componentError) {
-            if (
-                typeof console !== "undefined" &&
-                typeof console.warn === "function"
-            ) {
-                console.warn(
-                    "[searchDocuments] Component traversal failed:",
-                    componentError
-                );
-            }
-        }
-        return Array.from(aggregatedResults.values());
-    }
-    canTraverseProject(projectsApi) {
-        return Boolean(
-            projectsApi &&
-                typeof projectsApi.getModules === "function" &&
-                typeof projectsApi.getFolders === "function" &&
-                typeof projectsApi.getDocumentsInfo === "function" &&
-                typeof projectsApi.loadUnits === "function"
-        );
-    }
-    resolveModelAccess(modelKey) {
-        const resolvedKey =
-            typeof modelKey === "string" && modelKey ? modelKey : "projects";
-        const modelApis = this.studioPro?.app?.model ?? {};
-        const access =
-            resolvedKey === "projects"
-                ? modelApis.projects
-                : modelApis?.[resolvedKey];
-        if (!access) {
-            return null;
-        }
-
-        const loadUnits =
-            typeof access.loadUnits === "function"
-                ? access.loadUnits.bind(access)
-                : null;
-        const loadAll =
-            typeof access.loadAll === "function"
-                ? access.loadAll.bind(access)
-                : null;
-        const applyChanges =
-            typeof access.applyChanges === "function"
-                ? access.applyChanges.bind(access)
-                : null;
-        if (!loadUnits && !loadAll) {
-            return null;
-        }
-        return {
-            access,
-            modelKey: resolvedKey,
-            loadUnits,
-            loadAll,
-            applyChanges,
-        };
-    }
-    async collectProjectDocuments(projectsApi) {
-        const documents = [];
-        let modules = [];
-        try {
-            const fetchedModules = await projectsApi.getModules();
-            if (Array.isArray(fetchedModules)) {
-                modules = fetchedModules;
-            }
-        } catch (error) {
-            if (
-                typeof console !== "undefined" &&
-                typeof console.warn === "function"
-            ) {
-                console.warn(
-                    "[collectProjectDocuments] Failed to read modules:",
-                    error
-                );
-            }
-            return documents;
-        }
-
-        const stack = [];
-        for (const module of modules) {
-            if (!module || typeof module.$ID !== "string") {
-                continue;
-            }
-            stack.push({
-                containerId: module.$ID,
-                moduleName: typeof module.name === "string" ? module.name : "",
-                folderPath: [],
-            });
-        }
-        while (stack.length) {
-            const context = stack.pop();
-            if (!context || typeof context.containerId !== "string") {
-                continue;
-            }
-            try {
-                const documentInfos = await projectsApi.getDocumentsInfo(
-                    context.containerId
-                );
-                if (Array.isArray(documentInfos)) {
-                    for (const info of documentInfos) {
-                        if (!info || typeof info.$ID !== "string") {
-                            continue;
-                        }
-                        documents.push({
-                            info,
-                            moduleName: context.moduleName,
-                            folderPath: context.folderPath,
-                        });
-                    }
-                }
-            } catch (docError) {
-                if (
-                    typeof console !== "undefined" &&
-                    typeof console.warn === "function"
-                ) {
-                    console.warn(
-                        `[collectProjectDocuments] Failed to read documents for container ${context.containerId}:`,
-                        docError
-                    );
-                }
-            }
-            if (typeof projectsApi.getFolders !== "function") {
-                continue;
-            }
-            try {
-                const folders = await projectsApi.getFolders(
-                    context.containerId
-                );
-                if (!Array.isArray(folders)) {
-                    continue;
-                }
-                for (const folder of folders) {
-                    if (!folder || typeof folder.$ID !== "string") {
-                        continue;
-                    }
-
-                    const folderName =
-                        typeof folder.name === "string" && folder.name
-                            ? folder.name
-                            : "";
-                    stack.push({
-                        containerId: folder.$ID,
-                        moduleName: context.moduleName,
-                        folderPath: folderName
-                            ? [...context.folderPath, folderName]
-                            : [...context.folderPath],
-                    });
-                }
-            } catch (folderError) {
-                if (
-                    typeof console !== "undefined" &&
-                    typeof console.warn === "function"
-                ) {
-                    console.warn(
-                        `[collectProjectDocuments] Failed to read folders for container ${context.containerId}:`,
-                        folderError
-                    );
-                }
-            }
-        }
-        return documents;
-    }
-    async searchDocumentsAcrossProject(searchTermLower, projectsApi) {
-        const documents = await this.collectProjectDocuments(projectsApi);
-        if (!documents.length) {
-            return [];
-        }
-
-        const results = [];
-        const chunkSize = 20;
-        const batches = new Map();
-        for (const entry of documents) {
-            const info = entry?.info;
-            const unitId = info?.$ID;
-            const unitType = info?.$Type;
-            if (!unitId || !unitType) {
-                continue;
-            }
-
-            const descriptor = resolveDocumentDescriptor(unitType) ?? {
-                componentKey: "projects",
-                modelKey: "projects",
-                label: formatActionKindLabel(unitType),
-                typePrefixes: [unitType],
-            };
-
-            const batchKey = `${descriptor.modelKey || "projects"}::${
-                descriptor.componentKey || descriptor.modelKey || "doc"
-            }::${unitType}`;
-            if (!batches.has(batchKey)) {
-                batches.set(batchKey, {
-                    descriptor,
-                    unitType,
-                    ids: [],
-                    infoById: new Map(),
-                });
-            }
-
-            const batch = batches.get(batchKey);
-            batch.ids.push(unitId);
-            batch.infoById.set(unitId, {
-                ...info,
-                moduleName:
-                    info?.moduleName ??
-                    entry.moduleName ??
-                    info?.moduleName ??
-                    "",
-            });
-        }
-        for (const batch of batches.values()) {
-            if (!batch.ids.length) {
-                continue;
-            }
-
-            const loader = this.resolveModelAccess(batch.descriptor.modelKey);
-            if (!loader) {
-                continue;
-            }
-
-            const idChunks = chunkArray(batch.ids, chunkSize);
-            for (const chunkIds of idChunks) {
-                if (!chunkIds.length) {
-                    continue;
-                }
-
-                let units = [];
-                try {
-                    if (loader.loadUnits) {
-                        units = await loader.loadUnits(
-                            batch.unitType,
-                            chunkIds
-                        );
-                    } else if (loader.loadAll) {
-                        const chunkIdSet = new Set(chunkIds);
-                        units = await loader.loadAll(
-                            (info) => chunkIdSet.has(info.$ID),
-                            chunkIds.length
-                        );
-                    }
-                } catch (loadError) {
-                    if (
-                        typeof console !== "undefined" &&
-                        typeof console.warn === "function"
-                    ) {
-                        console.warn(
-                            `[searchDocumentsAcrossProject] Failed to load units for ${batch.descriptor.label}:`,
-                            loadError
-                        );
-                    }
-                    continue;
-                }
-                if (!Array.isArray(units) || !units.length) {
-                    continue;
-                }
-
-                const idToInfo = new Map(
-                    chunkIds.map((id) => [id, batch.infoById.get(id)])
-                );
-                for (const unit of units) {
-                    if (!unit || typeof unit !== "object") {
-                        continue;
-                    }
-
-                    const unitId =
-                        (typeof unit.$ID === "string" && unit.$ID) ||
-                        (unit?.$ID &&
-                            typeof unit.$ID === "string" &&
-                            unit.$ID) ||
-                        "";
-                    const info =
-                        idToInfo.get(unitId) || batch.infoById.get(unitId);
-                    const matches = collectMatchesFromUnit({
-                        unit,
-                        searchTermLower,
-                        unitInfo: info,
-                        componentLabel: batch.descriptor.label,
-                        modelKey: batch.descriptor.modelKey,
-                    });
-                    if (!matches.length) {
-                        continue;
-                    }
-
-                    const resolvedUnitId =
-                        unitId ||
-                        (info && typeof info.$ID === "string" ? info.$ID : "");
-                    if (!resolvedUnitId) {
-                        continue;
-                    }
-
-                    const moduleName =
-                        info?.moduleName ??
-                        (typeof unit.moduleName === "string"
-                            ? unit.moduleName
-                            : "");
-                    const documentName =
-                        info?.name ??
-                        (typeof unit.name === "string"
-                            ? unit.name
-                            : "(unnamed)");
-                    const displayName = moduleName
-                        ? `${moduleName} / ${documentName}`
-                        : documentName;
-                    const qualifiedName =
-                        moduleName && documentName
-                            ? `${moduleName}.${documentName}`
-                            : documentName;
-                    const unitTypeName =
-                        info?.$Type ?? unit.$Type ?? batch.descriptor.label;
-                    const documentType = formatActionKindLabel(unitTypeName);
-                    const enrichedMatches = matches.map((match) => ({
-                        ...match,
-                        componentKey: batch.descriptor.componentKey,
-                        modelKey: match?.modelKey || batch.descriptor.modelKey,
-                    }));
-                    results.push({
-                        documentId: resolvedUnitId,
-                        documentName,
-                        displayName,
-                        moduleName,
-                        qualifiedName,
-                        documentType,
-                        unitType: unitTypeName,
-                        componentKey: batch.descriptor.componentKey,
-                        modelKey: batch.descriptor.modelKey,
-                        componentLabel: batch.descriptor.label,
-                        matches: enrichedMatches,
-                    });
-                }
-            }
-        }
-        return results;
-    }
-    async searchDocumentsViaComponents(searchTermLower) {
-        const results = [];
-        const chunkSize = 25;
-        const modelApis = this.studioPro.app.model ?? {};
-        for (const component of MODEL_COMPONENTS) {
-            const access = modelApis?.[component.modelKey];
-            if (!access || typeof access.getUnitsInfo !== "function") {
-                continue;
-            }
-
-            let unitInfos = [];
-            try {
-                const fetched = await access.getUnitsInfo();
-                if (Array.isArray(fetched)) {
-                    unitInfos = fetched;
-                }
-            } catch (error) {
-                if (
-                    typeof console !== "undefined" &&
-                    typeof console.warn === "function"
-                ) {
-                    console.warn(
-                        `[searchDocumentsViaComponents] Failed to read units for ${component.componentKey}:`,
-                        error
-                    );
-                }
-                continue;
-            }
-            if (!unitInfos.length) {
-                continue;
-            }
-            for (let index = 0; index < unitInfos.length; index += chunkSize) {
-                const chunk = unitInfos.slice(index, index + chunkSize);
-                const chunkIdSet = new Set(chunk.map((info) => info.$ID));
-                const idToInfo = new Map(chunk.map((info) => [info.$ID, info]));
-                let units = [];
-                try {
-                    if (typeof access.loadAll === "function") {
-                        units = await access.loadAll(
-                            (info) => chunkIdSet.has(info.$ID),
-                            chunk.length
-                        );
-                    } else if (
-                        typeof access.loadUnits === "function" &&
-                        chunk.length
-                    ) {
-                        units = await access.loadUnits(
-                            chunk[0].$Type,
-                            chunk.map((info) => info.$ID)
-                        );
-                    }
-                } catch (loadError) {
-                    if (
-                        typeof console !== "undefined" &&
-                        typeof console.warn === "function"
-                    ) {
-                        console.warn(
-                            `[searchDocumentsViaComponents] Failed to load units for ${component.componentKey}:`,
-                            loadError
-                        );
-                    }
-                    continue;
-                }
-                if (!Array.isArray(units) || !units.length) {
-                    continue;
-                }
-                for (const unit of units) {
-                    if (!unit || typeof unit !== "object") {
-                        continue;
-                    }
-
-                    const unitId =
-                        (typeof unit.$ID === "string" && unit.$ID) ||
-                        (unit?.$ID &&
-                            typeof unit.$ID === "string" &&
-                            unit.$ID) ||
-                        "";
-                    const info = idToInfo.get(unitId) || idToInfo.get(unit.$ID);
-                    const matches = collectMatchesFromUnit({
-                        unit,
-                        searchTermLower,
-                        unitInfo: info,
-                        componentLabel: component.label,
-                        modelKey: component.modelKey,
-                    });
-                    if (!Array.isArray(matches) || !matches.length) {
-                        continue;
-                    }
-
-                    const resolvedUnitId =
-                        unitId ||
-                        (info && typeof info.$ID === "string" ? info.$ID : "");
-                    if (!resolvedUnitId) {
-                        continue;
-                    }
-
-                    const moduleName =
-                        info?.moduleName ??
-                        (typeof unit.moduleName === "string"
-                            ? unit.moduleName
-                            : "");
-                    const documentName =
-                        info?.name ??
-                        (typeof unit.name === "string"
-                            ? unit.name
-                            : "(unnamed)");
-                    const displayName = moduleName
-                        ? `${moduleName} / ${documentName}`
-                        : documentName;
-                    const qualifiedName =
-                        moduleName && documentName
-                            ? `${moduleName}.${documentName}`
-                            : documentName;
-                    const unitTypeName =
-                        info?.$Type ?? unit.$Type ?? component.label;
-                    const documentType = formatActionKindLabel(unitTypeName);
-                    const enrichedMatches = matches.map((match) => ({
-                        ...match,
-                        componentKey: component.componentKey,
-                        modelKey: match?.modelKey || component.modelKey,
-                    }));
-                    results.push({
-                        documentId: resolvedUnitId,
-                        documentName,
-                        displayName,
-                        moduleName,
-                        qualifiedName,
-                        documentType,
-                        unitType: unitTypeName,
-                        componentKey: component.componentKey,
-                        modelKey: component.modelKey,
-                        componentLabel: component.label,
-                        matches: enrichedMatches,
-                    });
-                }
-            }
-        }
-        return results;
-    }
-    async openDocument(result) {
-        if (!this.studioPro) {
-            throw new Error("Studio Pro API is not available yet.");
-        }
-
-        const documentId =
-            typeof result === "string"
-                ? result
-                : result && typeof result === "object"
-                ? result.documentId || result.$ID || ""
-                : "";
-        if (!documentId) {
-            throw new Error(
-                "Document identifier is required to open the editor."
-            );
-        }
-
-        const editorsApi = this.studioPro.ui?.editors;
-        if (!editorsApi || typeof editorsApi.editDocument !== "function") {
-            throw new Error("Editor API is not available.");
-        }
-        await editorsApi.editDocument(documentId);
-    }
-    async performReplace(results, searchTerm, replaceTerm) {
-        if (!this.studioPro) {
-            throw new Error("Studio Pro API is not available yet.");
-        }
-
-        const trimmedSearch = (searchTerm ?? "").trim();
-        if (!trimmedSearch) {
-            throw new Error("Search term is required to perform replace.");
-        }
-
-        const replacementValue = String(replaceTerm ?? "");
-        const replacementPattern = new RegExp(
-            escapeRegExp(trimmedSearch),
-            "gi"
-        );
-        const payload = Array.isArray(results)
-            ? results
-            : results
-            ? [results]
-            : [];
-        const operationsByComponent = new Map();
-        for (const result of payload) {
-            if (!result) {
-                continue;
-            }
-
-            const unitId = result.documentId;
-            const componentKey =
-                result.componentKey ||
-                (Array.isArray(result.matches) &&
-                    result.matches[0]?.componentKey) ||
-                (Array.isArray(result.matchedVariables) &&
-                    result.matchedVariables[0]?.componentKey) ||
-                "";
-            const modelKey =
-                result.modelKey ||
-                (Array.isArray(result.matches) &&
-                    result.matches[0]?.modelKey) ||
-                (Array.isArray(result.matchedVariables) &&
-                    result.matchedVariables[0]?.modelKey) ||
-                componentKey;
-            if (!unitId || !componentKey || !modelKey) {
-                continue;
-            }
-
-            const modelAccess = this.resolveModelAccess(modelKey);
-            if (
-                !modelAccess ||
-                typeof modelAccess.applyChanges !== "function"
-            ) {
-                continue;
-            }
-
-            const matchesArray = Array.isArray(result.matches)
-                ? result.matches
-                : Array.isArray(result.matchedVariables)
-                ? result.matchedVariables
-                : [];
-            if (!matchesArray.length) {
-                continue;
-            }
-            for (const match of matchesArray) {
-                const targetId =
-                    match?.targetId ||
-                    match?.elementId ||
-                    match?.actionElementId ||
-                    match?.actionId;
-                const propertyName = match?.propertyName || "name";
-                const currentValue =
-                    typeof match?.value === "string"
-                        ? match.value
-                        : typeof match?.variableName === "string"
-                        ? match.variableName
-                        : "";
-                if (!targetId || !propertyName) {
-                    continue;
-                }
-                replacementPattern.lastIndex = 0;
-                const newValue = currentValue.replace(
-                    replacementPattern,
-                    () => replacementValue
-                );
-                if (newValue === currentValue) {
-                    continue;
-                }
-
-                const operationsKey = `${modelKey}::${componentKey}`;
-                if (!operationsByComponent.has(operationsKey)) {
-                    operationsByComponent.set(operationsKey, {
-                        modelAccess,
-                        componentLabel: result.componentLabel || componentKey,
-                        componentKey,
-                        modelKey,
-                        units: new Map(),
-                    });
-                }
-
-                const componentBucket =
-                    operationsByComponent.get(operationsKey);
-                if (!componentBucket.units.has(unitId)) {
-                    componentBucket.units.set(unitId, {
-                        operations: [],
-                        replacements: [],
-                        unitId,
-                        unitLabel:
-                            result.displayName || result.documentName || unitId,
-                    });
-                }
-
-                const unitBucket = componentBucket.units.get(unitId);
-                unitBucket.operations.push({
-                    type: "setProperty",
-                    unitId,
-                    targetId,
-                    propertyName,
-                    value: newValue,
-                });
-                unitBucket.replacements.push({
-                    actionId: targetId,
-                    targetId,
-                    propertyName,
-                    kind: match?.kind ?? "",
-                    kindLabel: match?.kindLabel ?? "",
-                    oldName: currentValue,
-                    newName: newValue,
-                    componentKey,
-                    modelKey,
-                    unitId,
-                });
-            }
-        }
-        if (!operationsByComponent.size) {
-            return {
-                success: false,
-                replacements: [],
-                message: "No matches required changes.",
-            };
-        }
-
-        const allReplacements = [];
-        for (const bucket of operationsByComponent.values()) {
-            for (const unitBucket of bucket.units.values()) {
-                if (!unitBucket.operations.length) {
-                    continue;
-                }
-                try {
-                    await bucket.modelAccess.applyChanges(
-                        unitBucket.operations
-                    );
-                } catch (error) {
-                    const labelParts = [
-                        bucket.componentLabel || "document",
-                        unitBucket.unitLabel &&
-                        unitBucket.unitLabel !== bucket.componentLabel
-                            ? unitBucket.unitLabel
-                            : "",
-                    ].filter(Boolean);
-                    const label = labelParts.join(" - ") || "document";
-                    const errorMessage =
-                        error instanceof Error
-                            ? error.message
-                            : String(error ?? "Unknown error");
-                    throw new Error(
-                        `Failed to apply changes for ${label}: ${errorMessage}`
-                    );
-                }
-                allReplacements.push(...unitBucket.replacements);
-            }
-        }
-        if (!allReplacements.length) {
-            return {
-                success: false,
-                replacements: [],
-                message: "No matches required changes.",
-            };
-        }
-        return {
-            success: true,
-            replacements: allReplacements,
-            message: `Updated ${allReplacements.length} item${
-                allReplacements.length === 1 ? "" : "s"
-            }.`,
-        };
     }
 }
 
 export const component = new TabComponent();
+
+
+
+
+
+
+
+
+
+
+
