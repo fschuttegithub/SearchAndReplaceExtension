@@ -244,6 +244,51 @@ const isNameLikeProperty = (propertyName) => {
     return nameLikeTerms.some((term) => lower.includes(term));
 };
 
+const REFERENCE_PROPERTY_TERMS = [
+    "microflow",
+    "nanoflow",
+    "page",
+    "snippet",
+    "entity",
+    "association",
+    "attribute",
+    "enumeration",
+    "workflow",
+    "action",
+    "form",
+    "document",
+    "module",
+    "image",
+    "event",
+    "handler",
+    "reference",
+    "call",
+    "source",
+    "target",
+    "mapping",
+    "qualifiedname",
+    "uri",
+];
+
+const isReferenceProperty = (propertyName) => {
+    if (!isNonEmptyString(propertyName)) {
+        return false;
+    }
+    if (propertyName.startsWith("$")) {
+        return false;
+    }
+    const lower = propertyName.toLowerCase();
+    return REFERENCE_PROPERTY_TERMS.some((term) => lower.includes(term));
+};
+
+const looksLikeQualifiedName = (value) => {
+    if (typeof value !== "string") {
+        return false;
+    }
+    const trimmed = value.trim();
+    return /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+$/.test(trimmed);
+};
+
 const classifyMatch = (elementType, propertyName, actionLabel) => {
     const propertyLabel = formatPropertyLabel(propertyName);
     const baseLabel = actionLabel || formatActionKindLabel(elementType);
@@ -279,6 +324,13 @@ const classifyMatch = (elementType, propertyName, actionLabel) => {
             kind: "action-property",
             label: `${baseLabel} mapping variable`.trim(),
             variableType: "Mapping variable",
+        };
+    }
+    if (isReferenceProperty(propertyName)) {
+        return {
+            kind: "reference",
+            label: `${baseLabel} ${propertyLabel}`.trim(),
+            variableType: "Reference",
         };
     }
     return {
@@ -416,7 +468,11 @@ const collectMatchesFromUnit = ({
                 if (!trimmed.toLowerCase().includes(searchTermLower)) {
                     continue;
                 }
-                if (!isNameLikeProperty(key)) {
+                if (
+                    !isNameLikeProperty(key) &&
+                    !isReferenceProperty(key) &&
+                    !looksLikeQualifiedName(trimmed)
+                ) {
                     continue;
                 }
 
